@@ -1,6 +1,7 @@
 //@version=6
 // ============================================================================
-// GANN SIGNAL ENGINE [NSE] - v19 CLEAN
+// GANN SIGNAL ENGINE [NSE] - v19 WITH PYRAMIDING
+// + Pyramiding Strategy for Profitable Positions
 //
 // TRADER OUTPUT: 3 things only
 //   BUY  (green arrow up)   = Buy CALL option next bar
@@ -64,6 +65,12 @@ i_tbl_pos    = input.string("Bottom Right","Table Position", options=["Bottom Ri
 g5 = "Back Test"
 i_historical = input.bool(false, "Show Historical Signals", group=g5)
 i_hist_days  = input.int(30,    "Days Back",                group=g5, minval=1, maxval=365)
+
+g6 = "Pyramiding (Add to Winning Positions)"
+i_pyramid_on     = input.bool(true,  "Enable Pyramiding",         group=g6, tooltip="Add to profitable positions on new signals")
+i_pyramid_max    = input.int(2,     "Max Pyramid Layers (1-3)",   group=g6, minval=1, maxval=3, tooltip="Maximum additional entries allowed")
+i_pyramid_step   = input.float(0.5, "Pyramid Step (% from entry)",group=g6, minval=0.3, maxval=2.0, step=0.1, tooltip="Add when price moves this % in profit direction")
+i_pyramid_min_pt = input.int(30,    "Min Pts for Pyramid Add",   group=g6, minval=10, maxval=100, tooltip="Minimum profit points before allowing pyramid")
 
 // ── COLORS ───────────────────────────────────────────────────────────────────
 color C_EMA9  = #27AE60
@@ -547,6 +554,11 @@ var bool  isLong    = false
 var bool  exitFired = false
 var int   holdBars  = 0   // bars held since entry
 
+// ── PYRAMIDING TRACKER ──────────────────────────────────────────────────────
+var int   pyramidCount = 0        // Number of pyramid adds
+var float avgEntry     = na       // Average entry price (for all layers)
+var float pyramidSL    = float(na) // SL for pyramid positions
+
 // ATR for SL buffer — wider SL = fewer stop hunts
 float atrSL   = ta.atr(14)
 float slBuf   = adxStrong ? atrSL * 1.5 : adxOK ? atrSL * 1.0 : atrSL * 0.5
@@ -559,6 +571,10 @@ if sigBUY
     isLong    := true
     exitFired := false
     holdBars  := 0
+    // Reset pyramid tracking on new signal
+    pyramidCount := 0
+    avgEntry     := close
+    pyramidSL    := slLevel
 
 if sigSELL
     // SL = signal bar HIGH plus ATR buffer (gives breathing room above)
@@ -568,6 +584,47 @@ if sigSELL
     isLong    := false
     exitFired := false
     holdBars  := 0
+    // Reset pyramid tracking on new signal
+    pyramidCount := 0
+    avgEntry     := close
+    pyramidSL    := slLevel
+
+// ── PYRAMIDING LOGIC ─────────────────────────────────────────────────────────
+bool canPyramid = i_pyramid_on and inTrade and pyramidCount < i_pyramid_max
+
+// Calculate current profit
+float currProfit = 0.0
+if inTrade and isLong and not na(avgEntry)
+    currProfit := (close - avgEntry)
+if inTrade and not isLong and not na(avgEntry)
+    currProfit := (avgEntry - close)
+
+// Check if profit threshold met for pyramid add
+bool profitMet = currProfit > float(i_pyramid_min_pt)
+
+// Pyramid add condition: same direction signal + can pyramid + profit threshold met
+bool pyramidAddLong  = canPyramid and isLong and sigBUY and profitMet and holdBars >= 2
+bool pyramidAddShort = canPyramid and not isLong and sigSELL and profitMet and holdBars >= 2
+
+if pyramidAddLong
+    // Add to long position - recalculate average entry
+    float newAvgLong = (avgEntry * (pyramidCount + 1) + close) / (pyramidCount + 2)
+    avgEntry     := newAvgLong
+    pyramidCount := pyramidCount + 1
+    // Update pyramid SL to breakeven + small buffer
+    pyramidSL    := avgEntry + (atrSL * 0.5)
+    // Extend main SL if needed
+    slLevel      := math.min(slLevel, pyramidSL)
+
+if pyramidAddShort
+    // Add to short position - recalculate average entry
+    float newAvgShort = (avgEntry * (pyramidCount + 1) + close) / (pyramidCount + 2)
+    avgEntry     := newAvgShort
+    pyramidCount := pyramidCount + 1
+    // Update pyramid SL to breakeven + small buffer
+    pyramidSL    := avgEntry - (atrSL * 0.5)
+    // Extend main SL if needed
+    slLevel      := math.max(slLevel, pyramidSL)
 
 // Count bars held in trade
 if inTrade and barstate.isconfirmed
@@ -638,6 +695,10 @@ plotshape(harmSELL,                                    "H SELL",      shape.arro
 plotshape(showExitCall, "EXIT CALL", shape.xcross, location.abovebar, C_EXIT, size=size.small, text="EXIT CALL")
 plotshape(showExitPut,  "EXIT PUT",  shape.xcross, location.belowbar, C_EXIT, size=size.small, text="EXIT PUT")
 
+// Pyramid Add signals (diamond markers)
+plotshape(pyramidAddLong,  "PYRAMID ADD LONG",  shape.diamond, location.belowbar, #00BFFF, size=size.tiny, text="+")
+plotshape(pyramidAddShort, "PYRAMID ADD SHORT", shape.diamond, location.abovebar, #FF6B6B, size=size.tiny, text="+")
+
 // ── BAR COLOUR ───────────────────────────────────────────────────────────────
 bgcolor(i_show_bg and strongBUY  ? C_BGBUY : na, title="Strong BUY bar")
 bgcolor(i_show_bg and strongSELL ? C_BGSEL : na, title="Strong SELL bar")
@@ -689,11 +750,13 @@ if i_show_table and barstate.islast
     string scS = str.tostring(score) + (score>=75?" HI":score>=i_min_score?" OK":" LO")
     table.cell(tbl, 2, 0, scS, text_color=scC, bgcolor=HD, text_size=size.small, text_halign=text.align_right)
 
-    // Row 1: C and D times
+    // Row 1: C and D times + Pyramiding status
     string cStr = fC>0 ? "C:" + fmtT(tC) : "C:none"
     string dStr = "D:" + fmtT(tD)
+    string pyrStr = inTrade ? "Pyr:" + str.tostring(pyramidCount) : ""
     string barStr = atGann ? "NOW" : "WAIT"
-    tbl3(1, cStr, dStr, barStr, GD, YL, atGann?GD:DM, BG)
+    color pyrCol = pyramidCount > 0 ? #00BFFF : DM
+    tbl3(1, cStr, dStr + (pyrStr != "" ? " | " + pyrStr : ""), barStr, GD, pyramidCount > 0 ? #00BFFF : YL, atGann ? GD : DM, BG)
 
     // Row 2: Direction votes + range + DIV status
     string dirStr = buyDir ? "BUY +" + str.tostring(absV) : sellDir ? "SELL +" + str.tostring(absV) : "TIE"
