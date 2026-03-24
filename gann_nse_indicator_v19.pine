@@ -34,8 +34,8 @@ i_ema_fast  = input.int(9,    "Fast EMA",             group=g2, minval=2)
 i_ema_slow  = input.int(21,   "Slow EMA",             group=g2, minval=5)
 i_rsi_len   = input.int(14,   "RSI Length",           group=g2)
 i_rsi_trap  = input.int(40,   "RSI Trap Level",       group=g2, minval=20, maxval=55)
-i_min_score = input.int(55,   "Min Score (55-90)",    group=g2, minval=30, maxval=90, tooltip="Raise to 65-70 for fewer, cleaner signals.")
-i_min_votes = input.int(4,    "Min Votes (3-8)",      group=g2, minval=2,  maxval=10, tooltip="How many theories must agree. Higher = fewer signals.")
+i_min_score = input.int(45,   "Min Score (40-90)",    group=g2, minval=30, maxval=90, tooltip="Lower = more signals. Raise to 65-70 for fewer, cleaner signals.")
+i_min_votes = input.int(3,    "Min Votes (2-8)",      group=g2, minval=2,  maxval=10, tooltip="How many theories must agree. Higher = fewer signals.")
 i_sq9_step  = input.int(45,   "Sq9 Step pts",         group=g2, minval=10, maxval=100)
 i_gann_tol  = input.float(0.5,"Gann Level Tol %",     group=g2, minval=0.1, maxval=2.0, step=0.1)
 i_angle_fac = input.float(7.0,"1x1 Angle pts/bar",    group=g2, minval=1.0, maxval=30.0, step=0.5)
@@ -44,9 +44,9 @@ i_div_len   = input.int(5,    "Divergence Lookback",  group=g2, minval=3,  maxva
 g4 = "SMC - FVG, Liquidity & Optimizations"
 i_fvg_min   = input.int(15,   "FVG Min Size (pts)",   group=g4, minval=5, maxval=50,  tooltip="Minimum gap size to count as FVG. Filters tiny gaps.")
 i_lsw_bars  = input.int(10,   "Sweep Lookback Bars",  group=g4, minval=5, maxval=20,  tooltip="Bars to look back for swing high/low detection.")
-i_ai_noise  = input.bool(true, "AI Noise Filter (Enhanced)", group=g4, tooltip="Blocks harmonic signals when same-direction primary already fired today. Reduces noise clusters.")
-i_ai_trend  = input.bool(true, "AI Trend Confirmation", group=g4, tooltip="Require EMA alignment for signal - reduces counter-trend noise")
-i_vol_conf  = input.bool(true, "Volume Confirmation", group=g4, tooltip="Require above-avg volume for signal - filters low-quality setups")
+i_ai_noise  = input.bool(false, "AI Noise Filter (Enhanced)", group=g4, tooltip="Blocks harmonic signals when same-direction primary already fired today. Reduces noise clusters.")
+i_ai_trend  = input.bool(false, "AI Trend Confirmation", group=g4, tooltip="Require EMA alignment for signal - reduces counter-trend noise")
+i_vol_conf  = input.bool(false, "Volume Confirmation", group=g4, tooltip="Require above-avg volume for signal - filters low-quality setups")
 i_show_fvg  = input.bool(false,"Show FVG Zones",      group=g4, tooltip="Plot Fair Value Gap zones on chart - off by default")
 
 g3 = "Display"
